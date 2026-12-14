@@ -1,0 +1,16 @@
+
+fastapi
+uvicorn[standard]
+sqlalchemy
+pyodbc
+python-dotenv
+pydantic
+python-multipart
+pandas
+numpy
+scikit-learn
+langchain
+langchain-core
+langchain-groq
+groq
+pypdf
