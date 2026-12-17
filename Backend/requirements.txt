@@ -1,27 +1,17 @@
-@'
-fastapi
+﻿fastapi
 uvicorn[standard]
 sqlalchemy
 python-dotenv
 pydantic
 python-multipart
-
-# Database drivers
 psycopg[binary]
-pyodbc; platform_system == "Windows"
-
-# AI assistant
+pyodbc; platform_system == 'Windows'
 langchain
 langchain-core
 langchain-groq
 groq
-
-# PDF processing
 pdfplumber
 pypdf
-
-# Data analysis and machine learning
 pandas
 numpy
 scikit-learn
-'@ | Set-Content .\requirements.txt
