@@ -20,7 +20,9 @@ CENT = Decimal("0.01")
 
 
 def normalize_name(value):
-    return " ".join(str(value).strip().lower().split())
+    return " ".join(
+        str(value).strip().lower().split()
+    )
 
 
 def to_decimal(value, field_name):
@@ -30,25 +32,42 @@ def to_decimal(value, field_name):
         raise ValueError(f"Invalid {field_name}.")
 
     if not amount.is_finite() or amount < 0:
-        raise ValueError(f"{field_name} cannot be negative or invalid.")
+        raise ValueError(
+            f"{field_name} cannot be negative or invalid."
+        )
 
-    return amount.quantize(CENT, rounding=ROUND_HALF_UP)
+    return amount.quantize(
+        CENT,
+        rounding=ROUND_HALF_UP,
+    )
 
 
 def convert_document_date(value):
+
     if isinstance(value, datetime):
         return value
 
     if hasattr(value, "year") and hasattr(value, "month"):
-        return datetime(value.year, value.month, value.day)
+        return datetime(
+            value.year,
+            value.month,
+            value.day,
+        )
 
     try:
-        return datetime.strptime(str(value), "%Y-%m-%d")
+        return datetime.strptime(
+            str(value),
+            "%Y-%m-%d",
+        )
     except (ValueError, TypeError):
         raise ValueError("Invalid document date.")
 
 
-def confirm_upload(db: Session, upload_id: str, corrected_preview=None):
+def confirm_upload(
+    db: Session,
+    upload_id: str,
+    corrected_preview=None,
+):
 
     pending = PENDING_UPLOADS.get(upload_id)
 
@@ -93,19 +112,27 @@ def confirm_upload(db: Session, upload_id: str, corrected_preview=None):
             raise ValueError("Document number is required.")
 
         if len(document_number) > 50:
-            raise ValueError("Document number cannot exceed 50 characters.")
+            raise ValueError(
+                "Document number cannot exceed 50 characters."
+            )
 
         if total_amount <= 0:
-            raise ValueError("Document total must be greater than zero.")
+            raise ValueError(
+                "Document total must be greater than zero."
+            )
 
         if not items:
-            raise ValueError("At least one product is required.")
+            raise ValueError(
+                "At least one product is required."
+            )
 
         if document_type == "purchase" and not supplier_name:
             raise ValueError("Supplier name is required.")
 
         if len(supplier_name) > 150:
-            raise ValueError("Supplier name cannot exceed 150 characters.")
+            raise ValueError(
+                "Supplier name cannot exceed 150 characters."
+            )
 
         # -----------------------------------------
         # VALIDATE AND COMBINE PRODUCT ROWS
@@ -120,7 +147,9 @@ def confirm_upload(db: Session, upload_id: str, corrected_preview=None):
             ).strip()
 
             if not product_name:
-                raise ValueError("Every product must have a name.")
+                raise ValueError(
+                    "Every product must have a name."
+                )
 
             if len(product_name) > 150:
                 raise ValueError(
@@ -131,7 +160,11 @@ def confirm_upload(db: Session, upload_id: str, corrected_preview=None):
                 quantity_value = Decimal(
                     str(item.get("quantity"))
                 )
-            except (InvalidOperation, TypeError, ValueError):
+            except (
+                InvalidOperation,
+                TypeError,
+                ValueError,
+            ):
                 raise ValueError(
                     f"Invalid quantity for {product_name}."
                 )
@@ -142,7 +175,8 @@ def confirm_upload(db: Session, upload_id: str, corrected_preview=None):
                 or quantity_value != quantity_value.to_integral_value()
             ):
                 raise ValueError(
-                    f"Quantity for {product_name} must be a positive whole number."
+                    f"Quantity for {product_name} "
+                    "must be a positive whole number."
                 )
 
             quantity = int(quantity_value)
@@ -152,31 +186,81 @@ def confirm_upload(db: Session, upload_id: str, corrected_preview=None):
                 f"Unit price for {product_name}",
             )
 
+            discount = to_decimal(
+                item.get("discount", 0),
+                f"Discount for {product_name}",
+            )
+
+            gross_line_total = (
+                unit_price * quantity
+            ).quantize(
+                CENT,
+                rounding=ROUND_HALF_UP,
+            )
+
             raw_line_total = item.get("line_total")
 
-            if raw_line_total is None or raw_line_total == "":
-                line_total = (
-                    unit_price * quantity
-                ).quantize(CENT, rounding=ROUND_HALF_UP)
-            else:
-                line_total = to_decimal(
-                    raw_line_total,
-                    f"Line total for {product_name}",
+            if document_type == "sales":
+
+                if discount > gross_line_total:
+                    raise ValueError(
+                        f"Discount exceeds gross amount "
+                        f"for {product_name}."
+                    )
+
+                expected_line_total = (
+                    gross_line_total - discount
+                ).quantize(
+                    CENT,
+                    rounding=ROUND_HALF_UP,
                 )
+
+                if (
+                    raw_line_total is None
+                    or raw_line_total == ""
+                ):
+                    line_total = expected_line_total
+                else:
+                    line_total = to_decimal(
+                        raw_line_total,
+                        f"Line total for {product_name}",
+                    )
+
+                if abs(
+                    line_total - expected_line_total
+                ) > CENT:
+                    raise ValueError(
+                        f"Net line total for {product_name} "
+                        "does not match gross amount minus discount."
+                    )
+
+            else:
+
+                discount = Decimal("0.00")
+
+                if (
+                    raw_line_total is None
+                    or raw_line_total == ""
+                ):
+                    line_total = gross_line_total
+                else:
+                    line_total = to_decimal(
+                        raw_line_total,
+                        f"Line total for {product_name}",
+                    )
+
+                if abs(
+                    line_total - gross_line_total
+                ) > CENT:
+                    raise ValueError(
+                        f"Line total for {product_name} does not "
+                        "match quantity multiplied by unit price."
+                    )
 
             if line_total <= 0:
                 raise ValueError(
-                    f"Line total for {product_name} must be greater than zero."
-                )
-
-            expected_line_total = (
-                unit_price * quantity
-            ).quantize(CENT, rounding=ROUND_HALF_UP)
-
-            if abs(line_total - expected_line_total) > CENT:
-                raise ValueError(
-                    f"Line total for {product_name} does not match "
-                    "quantity multiplied by unit price. Please review the row."
+                    f"Line total for {product_name} "
+                    "must be greater than zero."
                 )
 
             key = normalize_name(product_name)
@@ -185,19 +269,24 @@ def confirm_upload(db: Session, upload_id: str, corrected_preview=None):
                 combined_items[key] = {
                     "product_name": product_name,
                     "quantity": 0,
+                    "gross_total": Decimal("0.00"),
+                    "discount": Decimal("0.00"),
                     "line_total": Decimal("0.00"),
                 }
 
             combined_items[key]["quantity"] += quantity
+
+            combined_items[key]["gross_total"] += (
+                gross_line_total
+            )
+
+            combined_items[key]["discount"] += discount
+
             combined_items[key]["line_total"] += line_total
 
         # -----------------------------------------
-        # CHECK DOCUMENT TOTAL
+        # CALCULATE DOCUMENT TOTALS
         # -----------------------------------------
-        # Document total may include GST, discounts,
-        # freight or other invoice-level adjustments.
-        # Therefore it is not required to equal the
-        # sum of product line totals.
 
         calculated_items_total = sum(
             (
@@ -205,7 +294,10 @@ def confirm_upload(db: Session, upload_id: str, corrected_preview=None):
                 for item in combined_items.values()
             ),
             Decimal("0.00"),
-        ).quantize(CENT, rounding=ROUND_HALF_UP)
+        ).quantize(
+            CENT,
+            rounding=ROUND_HALF_UP,
+        )
 
         # -----------------------------------------
         # CHECK DUPLICATE DOCUMENT
@@ -215,7 +307,9 @@ def confirm_upload(db: Session, upload_id: str, corrected_preview=None):
 
             existing_sale = (
                 db.query(Sale)
-                .filter(Sale.bill_number == document_number)
+                .filter(
+                    Sale.bill_number == document_number
+                )
                 .first()
             )
 
@@ -252,12 +346,14 @@ def confirm_upload(db: Session, upload_id: str, corrected_preview=None):
         product_lookup = {}
 
         for product in active_products:
+
             key = normalize_name(product.product_name)
 
             if key in product_lookup:
                 raise ValueError(
-                    f"Duplicate product names found in inventory: "
-                    f"{product.product_name}. Resolve the duplicate before uploading."
+                    "Duplicate product names found in inventory: "
+                    f"{product.product_name}. "
+                    "Resolve the duplicate before uploading."
                 )
 
             product_lookup[key] = product
@@ -279,6 +375,7 @@ def confirm_upload(db: Session, upload_id: str, corrected_preview=None):
             quantity = item["quantity"]
 
             if document_type == "sales":
+
                 if product.stock_quantity < quantity:
                     raise ValueError(
                         f"Insufficient stock for {product.product_name}. "
@@ -287,13 +384,18 @@ def confirm_upload(db: Session, upload_id: str, corrected_preview=None):
                     )
 
             unit_price = (
-                item["line_total"] / Decimal(quantity)
-            ).quantize(CENT, rounding=ROUND_HALF_UP)
+                item["gross_total"] / Decimal(quantity)
+            ).quantize(
+                CENT,
+                rounding=ROUND_HALF_UP,
+            )
 
             matched_items.append({
                 "product": product,
                 "quantity": quantity,
                 "unit_price": unit_price,
+                "gross_total": item["gross_total"],
+                "discount": item["discount"],
                 "line_total": item["line_total"],
             })
 
@@ -303,11 +405,33 @@ def confirm_upload(db: Session, upload_id: str, corrected_preview=None):
 
         if document_type == "sales":
 
+            gross_sales_total = sum(
+                (
+                    item["gross_total"]
+                    for item in matched_items
+                ),
+                Decimal("0.00"),
+            ).quantize(
+                CENT,
+                rounding=ROUND_HALF_UP,
+            )
+
+            total_discount = sum(
+                (
+                    item["discount"]
+                    for item in matched_items
+                ),
+                Decimal("0.00"),
+            ).quantize(
+                CENT,
+                rounding=ROUND_HALF_UP,
+            )
+
             sale = Sale(
                 bill_number=document_number,
                 sale_date=document_date,
-                gross_total=calculated_items_total,
-                discount_amount=Decimal("0.00"),
+                gross_total=gross_sales_total,
+                discount_amount=total_discount,
                 net_total=total_amount,
             )
 
@@ -319,7 +443,10 @@ def confirm_upload(db: Session, upload_id: str, corrected_preview=None):
                 product = item["product"]
                 quantity = item["quantity"]
 
-                stock_before = int(product.stock_quantity)
+                stock_before = int(
+                    product.stock_quantity
+                )
+
                 stock_after = stock_before - quantity
 
                 product.stock_quantity = stock_after
@@ -367,12 +494,14 @@ def confirm_upload(db: Session, upload_id: str, corrected_preview=None):
                 product = item["product"]
                 quantity = item["quantity"]
 
-                stock_before = int(product.stock_quantity)
+                stock_before = int(
+                    product.stock_quantity
+                )
+
                 stock_after = stock_before + quantity
 
                 product.stock_quantity = stock_after
 
-                # Keep the latest recorded purchase price.
                 product.purchase_price = item["unit_price"]
 
                 db.add(
@@ -420,6 +549,7 @@ def confirm_upload(db: Session, upload_id: str, corrected_preview=None):
         }
 
     except ValueError as error:
+
         db.rollback()
 
         return {
@@ -428,11 +558,18 @@ def confirm_upload(db: Session, upload_id: str, corrected_preview=None):
         }
 
     except Exception as error:
+
         db.rollback()
 
-        print("UPLOAD CONFIRMATION ERROR:", repr(error))
+        print(
+            "UPLOAD CONFIRMATION ERROR:",
+            repr(error),
+        )
 
         return {
             "success": False,
-            "message": "Database confirmation failed. Check the backend terminal.",
+            "message": (
+                "Database confirmation failed. "
+                "Check the backend terminal."
+            ),
         }

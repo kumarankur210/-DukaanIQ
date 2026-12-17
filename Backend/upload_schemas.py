@@ -7,16 +7,18 @@ from pydantic import BaseModel, Field, field_validator
 
 
 class ExtractedProductItem(BaseModel):
-    product_name: str = Field(
-        min_length=1,
-        max_length=150,
-    )
+    product_name: str = Field(min_length=1, max_length=150)
 
-    quantity: int = Field(
-        gt=0,
-    )
+    quantity: int = Field(gt=0)
 
     unit_price: Decimal = Field(
+        ge=0,
+        max_digits=12,
+        decimal_places=2,
+    )
+
+    discount: Decimal = Field(
+        default=Decimal("0.00"),
         ge=0,
         max_digits=12,
         decimal_places=2,

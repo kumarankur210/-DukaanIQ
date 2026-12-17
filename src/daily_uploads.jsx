@@ -93,12 +93,14 @@ function DailyUploadsPage() {
       }
 
       setUploadId(data.upload_id);
+
       setPreview({
         ...data.preview,
         items: (data.preview?.items || []).map((item) => ({
           ...item,
           quantity: String(item.quantity ?? ""),
           unit_price: String(item.unit_price ?? ""),
+          discount: String(item.discount ?? "0.00"),
           line_total:
             item.line_total === null || item.line_total === undefined
               ? ""
@@ -107,7 +109,9 @@ function DailyUploadsPage() {
         total_amount: String(data.preview?.total_amount ?? "0.00"),
       });
 
-      setMessage("PDF processed. Review and correct the extracted information.");
+      setMessage(
+        "PDF processed. Review and correct the extracted information."
+      );
     } catch (err) {
       setError(err.message || "Upload failed.");
     } finally {
@@ -139,19 +143,28 @@ function DailyUploadsPage() {
         [field]: value,
       };
 
-      if (field === "quantity" || field === "unit_price") {
+      if (["quantity", "unit_price", "discount"].includes(field)) {
         const quantity = Number(updatedItem.quantity);
         const unitPrice = Number(updatedItem.unit_price);
+        const discount = Number(updatedItem.discount || 0);
 
         if (
-          updatedItem.quantity !== "" &&
-          updatedItem.unit_price !== "" &&
-          Number.isFinite(quantity) &&
-          Number.isFinite(unitPrice) &&
+          Number.isInteger(quantity) &&
           quantity > 0 &&
-          unitPrice >= 0
+          Number.isFinite(unitPrice) &&
+          unitPrice >= 0 &&
+          Number.isFinite(discount) &&
+          discount >= 0
         ) {
-          updatedItem.line_total = (quantity * unitPrice).toFixed(2);
+          const gross = quantity * unitPrice;
+
+          const net =
+            prev.document_type === "sales"
+              ? gross - discount
+              : gross;
+
+          updatedItem.line_total =
+            net >= 0 ? net.toFixed(2) : "";
         } else {
           updatedItem.line_total = "";
         }
@@ -179,6 +192,7 @@ function DailyUploadsPage() {
           product_name: "",
           quantity: "1",
           unit_price: "0.00",
+          discount: "0.00",
           line_total: "0.00",
         },
       ],
@@ -235,6 +249,7 @@ function DailyUploadsPage() {
 
       const quantity = Number(item.quantity);
       const unitPrice = Number(item.unit_price);
+      const discount = Number(item.discount || 0);
       const lineTotal = Number(item.line_total);
 
       if (!Number.isInteger(quantity) || quantity <= 0) {
@@ -243,6 +258,14 @@ function DailyUploadsPage() {
 
       if (!Number.isFinite(unitPrice) || unitPrice < 0) {
         return `Enter a valid unit price in row ${i + 1}.`;
+      }
+
+      if (!Number.isFinite(discount) || discount < 0) {
+        return `Enter a valid discount in row ${i + 1}.`;
+      }
+
+      if (discount > quantity * unitPrice) {
+        return `Discount cannot exceed the gross amount in row ${i + 1}.`;
       }
 
       if (!Number.isFinite(lineTotal) || lineTotal <= 0) {
@@ -285,6 +308,7 @@ function DailyUploadsPage() {
           product_name: item.product_name.trim(),
           quantity: Number(item.quantity),
           unit_price: Number(item.unit_price).toFixed(2),
+          discount: Number(item.discount || 0).toFixed(2),
           line_total: Number(item.line_total).toFixed(2),
         })),
       };
@@ -591,6 +615,7 @@ function DailyUploadsPage() {
                   <th>Product Name</th>
                   <th>Quantity</th>
                   <th>Unit Price (₹)</th>
+                  <th>Discount (₹)</th>
                   <th>Line Total (₹)</th>
                   <th>Action</th>
                 </tr>
@@ -639,6 +664,22 @@ function DailyUploadsPage() {
                           updateItem(
                             index,
                             "unit_price",
+                            e.target.value
+                          )
+                        }
+                      />
+                    </td>
+
+                    <td>
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={item.discount ?? "0.00"}
+                        onChange={(e) =>
+                          updateItem(
+                            index,
+                            "discount",
                             e.target.value
                           )
                         }
@@ -725,4 +766,3 @@ function DailyUploadsPage() {
 }
 
 export default DailyUploadsPage;
-

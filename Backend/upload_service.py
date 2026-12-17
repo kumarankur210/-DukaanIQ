@@ -1,9 +1,24 @@
 
 from datetime import date
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 from pdf_processor import detect_document_type
 from llm_extractor import extract_invoice_with_llm
+
+
+CENT = Decimal("0.01")
+
+
+def money(value):
+    amount = Decimal(str(value)).quantize(
+        CENT,
+        rounding=ROUND_HALF_UP,
+    )
+
+    if not amount.is_finite() or amount < 0:
+        raise ValueError("Invalid amount.")
+
+    return amount
 
 
 def build_document_preview(extracted, requested_type=None):
@@ -15,149 +30,182 @@ def build_document_preview(extracted, requested_type=None):
             "Scanned PDF detected. OCR processing may be required."
         )
 
-    # LLM extraction
     result = extract_invoice_with_llm(
         extracted=extracted,
-        requested_type=requested_type
+        requested_type=requested_type,
     )
 
     document_type = result.get("document_type")
 
-    if document_type not in ["purchase", "sales"]:
+    if document_type not in ("purchase", "sales"):
         document_type = (
             requested_type
-            if requested_type in ["purchase", "sales"]
+            if requested_type in ("purchase", "sales")
             else detect_document_type(
                 extracted.get("full_text", "")
             )
         )
 
-    if document_type not in ["purchase", "sales"]:
+    if document_type not in ("purchase", "sales"):
         raise ValueError(
             "Could not identify document type. "
             "Please select Purchase Invoice or Sales Report."
         )
 
-    # Document number
     document_number = result.get("document_number")
 
     if document_number:
         document_number = str(document_number).strip()[:50]
+    else:
+        warnings.append(
+            "Document number was not detected."
+        )
 
-    if not document_number:
-        warnings.append("Document number was not detected.")
-
-    # Document date
     document_date = None
-
     raw_date = result.get("document_date")
 
     if raw_date:
         try:
-            document_date = date.fromisoformat(raw_date)
+            document_date = date.fromisoformat(
+                str(raw_date)
+            )
         except (ValueError, TypeError):
-            warnings.append("Document date could not be validated.")
+            warnings.append(
+                "Document date could not be validated."
+            )
 
     if not document_date:
-        warnings.append("Please enter the document date manually.")
+        warnings.append(
+            "Please enter the document date manually."
+        )
 
-    # Supplier
     supplier_name = result.get("supplier_name")
 
     if supplier_name:
         supplier_name = str(supplier_name).strip()[:150]
 
     if document_type == "purchase" and not supplier_name:
-        warnings.append("Supplier name was not detected.")
-
-    # Invoice total
-    total_amount = None
+        warnings.append(
+            "Supplier name was not detected."
+        )
 
     try:
-        total_amount = Decimal(
-            str(result.get("total_amount"))
-        ).quantize(Decimal("0.01"))
-
-        if not total_amount.is_finite() or total_amount < 0:
-            total_amount = None
-
+        total_amount = money(result.get("total_amount"))
     except (InvalidOperation, ValueError, TypeError):
-        total_amount = None
-
-    if total_amount is None:
         total_amount = Decimal("0.00")
+
+    if total_amount <= 0:
         warnings.append(
-            "Invoice total was not detected. "
+            "Document total was not detected. "
             "Enter and verify the actual total."
         )
 
-    elif total_amount == Decimal("0.00"):
-        warnings.append(
-            "The extracted invoice total is zero. "
-            "Verify it before confirmation."
-        )
-
-    # Product rows
     items = []
     seen_rows = set()
 
     for item in result.get("items", []):
 
-        name = str(item.get("product_name") or "").strip()
+        name = str(
+            item.get("product_name") or ""
+        ).strip()
 
         if not name:
             continue
 
         try:
-            quantity = item.get("quantity")
+            raw_quantity = item.get("quantity")
 
             if (
-                isinstance(quantity, bool)
-                or not isinstance(quantity, int)
-                or quantity <= 0
+                isinstance(raw_quantity, bool)
+                or raw_quantity is None
             ):
+                raise ValueError()
+
+            quantity_decimal = Decimal(
+                str(raw_quantity)
+            )
+
+            if (
+                not quantity_decimal.is_finite()
+                or quantity_decimal <= 0
+                or quantity_decimal != quantity_decimal.to_integral_value()
+            ):
+                raise ValueError()
+
+            quantity = int(quantity_decimal)
+
+            if item.get("unit_price") is None:
                 warnings.append(
-                    f"Invalid quantity for {name}. Row excluded."
+                    f"Unit price missing for {name}. Row excluded."
                 )
                 continue
 
-            unit_price = Decimal(
-                str(item.get("unit_price"))
-            ).quantize(Decimal("0.01"))
+            unit_price = money(item["unit_price"])
+            discount = money(item.get("discount") or 0)
 
-            if not unit_price.is_finite() or unit_price < 0:
-                raise ValueError()
+            gross_total = (
+                unit_price * quantity
+            ).quantize(
+                CENT,
+                rounding=ROUND_HALF_UP,
+            )
 
             raw_line_total = item.get("line_total")
 
-            if raw_line_total is None:
-                line_total = (
-                    unit_price * quantity
-                ).quantize(Decimal("0.01"))
-            else:
-                line_total = Decimal(
-                    str(raw_line_total)
-                ).quantize(Decimal("0.01"))
+            if document_type == "sales":
 
-            if not line_total.is_finite() or line_total < 0:
-                raise ValueError()
+                if discount > gross_total:
+                    warnings.append(
+                        f"Discount exceeds gross amount for {name}. "
+                        "Row excluded."
+                    )
+                    continue
 
-            # Check consistency between quantity, price and total.
-            expected_total = (
-                unit_price * quantity
-            ).quantize(Decimal("0.01"))
-
-            if abs(line_total - expected_total) > Decimal("0.01"):
-                warnings.append(
-                    f"Price and line total mismatch for {name}. "
-                    "Please review this row."
+                expected_net = (
+                    gross_total - discount
+                ).quantize(
+                    CENT,
+                    rounding=ROUND_HALF_UP,
                 )
+
+                if raw_line_total is None:
+                    line_total = expected_net
+                else:
+                    line_total = money(raw_line_total)
+
+                if abs(line_total - expected_net) > CENT:
+                    warnings.append(
+                        f"Gross amount minus discount does not match "
+                        f"net line total for {name}. Please review."
+                    )
+
+            else:
+
+                discount = Decimal("0.00")
+
+                if raw_line_total is None:
+                    line_total = gross_total
+                else:
+                    line_total = money(raw_line_total)
+
+                if abs(line_total - gross_total) > CENT:
+                    warnings.append(
+                        f"Price and line total mismatch for {name}. "
+                        "Please review."
+                    )
+
+            if line_total <= 0:
+                warnings.append(
+                    f"Invalid line total for {name}. Row excluded."
+                )
+                continue
 
             row_key = (
                 name.lower(),
                 quantity,
                 unit_price,
-                line_total
+                discount,
+                line_total,
             )
 
             if row_key in seen_rows:
@@ -169,10 +217,15 @@ def build_document_preview(extracted, requested_type=None):
                 "product_name": name[:150],
                 "quantity": quantity,
                 "unit_price": unit_price,
-                "line_total": line_total
+                "discount": discount,
+                "line_total": line_total,
             })
 
-        except (InvalidOperation, ValueError, TypeError):
+        except (
+            InvalidOperation,
+            ValueError,
+            TypeError,
+        ):
             warnings.append(
                 f"Could not validate product row: {name}. "
                 "Row excluded."
@@ -184,8 +237,14 @@ def build_document_preview(extracted, requested_type=None):
         )
 
     calculated_total = sum(
-        (item["line_total"] for item in items),
-        Decimal("0.00")
+        (
+            item["line_total"]
+            for item in items
+        ),
+        Decimal("0.00"),
+    ).quantize(
+        CENT,
+        rounding=ROUND_HALF_UP,
     )
 
     if (
@@ -194,8 +253,8 @@ def build_document_preview(extracted, requested_type=None):
         and abs(total_amount - calculated_total) > Decimal("1.00")
     ):
         warnings.append(
-            "Invoice total differs from item total. "
-            "Check GST, discounts and additional charges."
+            "Document total differs from item net total. "
+            "Check taxes, discounts and additional charges."
         )
 
     return {
@@ -205,5 +264,5 @@ def build_document_preview(extracted, requested_type=None):
         "supplier_name": supplier_name,
         "total_amount": total_amount,
         "items": items,
-        "warnings": warnings
+        "warnings": warnings,
     }
