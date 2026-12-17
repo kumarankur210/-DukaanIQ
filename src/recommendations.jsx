@@ -1,4 +1,4 @@
-
+﻿
 import { useEffect, useState } from "react";
 import {
   AlertTriangle,
@@ -15,7 +15,7 @@ import {
 
 import "./recommendations.css";
 
-const API = "http://127.0.0.1:8000";
+const API = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
 
 const typeConfig = {
   out_of_stock: { label: "Out of Stock", icon: AlertTriangle, color: "red" },
@@ -162,7 +162,7 @@ export default function Recommendations() {
                   if (trimmed.startsWith("- ") || trimmed.startsWith("* ")) {
                     return (
                       <div className="ai-insight-bullet" key={index}>
-                        <span>•</span>
+                        <span>â€¢</span>
                         <p>{trimmed.slice(2).replace(/\*\*/g, "").replace(/\*/g, "")}</p>
                       </div>
                     );
@@ -297,3 +297,4 @@ export default function Recommendations() {
     </div>
   );
 }
+

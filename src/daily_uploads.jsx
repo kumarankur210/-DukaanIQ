@@ -1,4 +1,4 @@
-
+﻿
 import { useState } from "react";
 import {
   Upload,
@@ -12,7 +12,7 @@ import {
 
 import "./daily_uploads.css";
 
-const API_BASE = "http://127.0.0.1:8000";
+const API_BASE = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
 
 function DailyUploadsPage() {
   const [file, setFile] = useState(null);
@@ -434,7 +434,7 @@ function DailyUploadsPage() {
 
             <h3>Select PDF Document</h3>
 
-            <p>PDF files only · Maximum size 10 MB</p>
+            <p>PDF files only Â· Maximum size 10 MB</p>
 
             <input
               type="file"
@@ -554,7 +554,7 @@ function DailyUploadsPage() {
             )}
 
             <div className="upload-form-group">
-              <label>Document Total (₹)</label>
+              <label>Document Total (â‚¹)</label>
               <input
                 type="number"
                 min="0"
@@ -590,8 +590,8 @@ function DailyUploadsPage() {
                 <tr>
                   <th>Product Name</th>
                   <th>Quantity</th>
-                  <th>Unit Price (₹)</th>
-                  <th>Line Total (₹)</th>
+                  <th>Unit Price (â‚¹)</th>
+                  <th>Line Total (â‚¹)</th>
                   <th>Action</th>
                 </tr>
               </thead>
@@ -725,3 +725,4 @@ function DailyUploadsPage() {
 }
 
 export default DailyUploadsPage;
+

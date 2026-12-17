@@ -1,3 +1,4 @@
+
 from datetime import datetime, timedelta
 from decimal import Decimal
 from uuid import uuid4
@@ -36,14 +37,16 @@ from schemas import (
 )
 
 
-
 app = FastAPI(title="DukaanIQ API")
 
+
+# ---------------- ROUTERS ----------------
 
 app.include_router(uploads_router)
 app.include_router(confirmation_router)
 app.include_router(recommendation_router)
 app.include_router(assistant_router)
+
 
 # ---------------- CORS ----------------
 
@@ -52,6 +55,7 @@ app.add_middleware(
     allow_origins=[
         "http://localhost:5173",
         "http://127.0.0.1:5173",
+        "https://dukaan-iq-chi.vercel.app",
     ],
     allow_credentials=True,
     allow_methods=["*"],
@@ -358,7 +362,6 @@ def create_sale(
     try:
         requested_quantities = {}
 
-        # Combine duplicate product IDs.
         for item in sale_data.items:
             if item.quantity <= 0:
                 raise HTTPException(
@@ -374,7 +377,6 @@ def create_sale(
         sale_lines = []
         gross_total = Decimal("0.00")
 
-        # Validate products and stock.
         for product_id, quantity in requested_quantities.items():
 
             product = db.query(Product).filter(
@@ -438,7 +440,6 @@ def create_sale(
         db.add(new_sale)
         db.flush()
 
-        # Save sale items and update stock.
         for line in sale_lines:
 
             product = line["product"]
@@ -635,7 +636,6 @@ def get_dashboard_overview(
         datetime.min.time()
     )
 
-    # 1. Sales for selected period.
     sales = (
         db.query(Sale)
         .filter(
@@ -648,7 +648,6 @@ def get_dashboard_overview(
 
     sale_ids = [sale.sale_id for sale in sales]
 
-    # 2. Sale items for selected period.
     if sale_ids:
         sale_items = (
             db.query(SaleItem)
@@ -658,7 +657,6 @@ def get_dashboard_overview(
     else:
         sale_items = []
 
-    # 3. Daily sales totals.
     daily_totals = {}
 
     for i in range(days):
@@ -698,7 +696,6 @@ def get_dashboard_overview(
         else Decimal("0.00")
     )
 
-    # 4. Gross profit estimate.
     sales_with_items = {
         item.sale_id for item in sale_items
     }
@@ -726,7 +723,6 @@ def get_dashboard_overview(
     else:
         gross_profit = None
 
-    # 5. Active products and inventory.
     products = (
         db.query(Product)
         .filter(Product.is_active == True)
@@ -777,7 +773,6 @@ def get_dashboard_overview(
         for product in attention_products
     ]
 
-    # 6. Top-selling products.
     product_sales = {}
 
     for item in sale_items:
@@ -821,7 +816,6 @@ def get_dashboard_overview(
         for item in top_products
     ]
 
-    # 7. Purchase invoices for selected period.
     purchases = (
         db.query(PurchaseInvoice)
         .filter(
@@ -839,7 +833,6 @@ def get_dashboard_overview(
         Decimal("0.00")
     )
 
-    # 8. Recent inventory movements.
     recent_movements = (
         db.query(InventoryMovement)
         .order_by(InventoryMovement.created_at.desc())
@@ -871,7 +864,6 @@ def get_dashboard_overview(
             ),
         })
 
-    # 9. Recent sales.
     recent_sales = [
         {
             "sale_id": sale.sale_id,
@@ -882,7 +874,6 @@ def get_dashboard_overview(
         for sale in sales[:6]
     ]
 
-    # 10. Dashboard response.
     return {
         "days": days,
         "date_from": start_date.isoformat(),
