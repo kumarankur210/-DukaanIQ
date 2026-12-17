@@ -919,68 +919,6 @@ button {
   margin: 0;
 }
 
-/* DAILY UPLOADS */
-
-.upload-main-card {
-  max-width: 750px;
-  min-height: 300px;
-  margin: 25px auto;
-  padding: 40px 25px;
-  text-align: center;
-  background: white;
-  border: 1px dashed #cbdcd7;
-  border-radius: 15px;
-}
-
-.upload-icon {
-  width: 58px;
-  height: 58px;
-  margin: 0 auto 17px;
-  display: grid;
-  place-items: center;
-  border-radius: 16px;
-  color: #168b70;
-  background: #e9f7f3;
-}
-
-.upload-main-card h2 {
-  font-size: 19px;
-  margin: 0 0 9px;
-}
-
-.upload-main-card > p {
-  max-width: 450px;
-  margin: 0 auto 20px;
-  color: #819197;
-  font-size: 12px;
-  line-height: 1.7;
-}
-
-.upload-demo-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  background: #148a70;
-  color: white;
-  border-radius: 9px;
-  padding: 11px 16px;
-  font-size: 11px;
-  font-weight: 700;
-  cursor: not-allowed;
-  opacity: 0.7;
-}
-
-.upload-demo-button input {
-  display: none;
-}
-
-.upload-note {
-  display: block;
-  margin-top: 15px;
-  color: #9aa7ab;
-  font-size: 10px;
-}
-
 /* SETTINGS */
 
 .settings-card {

@@ -1,4 +1,4 @@
-﻿
+
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { useState, useEffect, useRef } from "react";
@@ -263,8 +263,8 @@ function Dashboard() {
                       tick={{ fontSize: 10 }}
                       tickFormatter={(value) =>
                         value >= 1000
-                          ? `â‚¹${(value / 1000).toFixed(0)}k`
-                          : `â‚¹${value}`
+                          ? `₹${(value / 1000).toFixed(0)}k`
+                          : `₹${value}`
                       }
                     />
 
@@ -333,7 +333,7 @@ function Dashboard() {
                   <h3>Products Requiring Attention</h3>
                   <p>
                     {inventory.low_stock_count || 0} low-stock products
-                    {" Â· "}
+                    {" · "}
                     {inventory.out_of_stock_count || 0} out of stock
                   </p>
                 </div>
@@ -447,7 +447,7 @@ function Dashboard() {
                     <div>
                       <strong>{movement.product_name}</strong>
                       <span>
-                        {movement.movement_type} Â·{" "}
+                        {movement.movement_type} ·{" "}
                         {movement.quantity_change > 0 ? "+" : ""}
                         {movement.quantity_change} units
                       </span>
@@ -620,7 +620,7 @@ function AskDukaanIQ() {
                 onClick={() => sendMessage(null, item)}
               >
                 {item}
-                <span>â†’</span>
+                <span>→</span>
               </button>
             ))}
           </div>
@@ -869,7 +869,7 @@ export default function App() {
             <div className="global-search">
               <Search size={17} />
               <input placeholder="Search..." />
-              <kbd>âŒ˜ K</kbd>
+              <kbd>⌘ K</kbd>
             </div>
 
             <button

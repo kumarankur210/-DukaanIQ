@@ -1,4 +1,4 @@
-﻿
+
 import { useEffect, useMemo, useState } from "react";
 import {
   Search,
@@ -508,7 +508,7 @@ function InventoryManagement() {
           <div>
             <p>Inventory Value</p>
             <h2>
-              â‚¹
+              ₹
               {inventoryValue.toLocaleString("en-IN", {
                 maximumFractionDigits: 2,
               })}
@@ -602,7 +602,7 @@ function InventoryManagement() {
                       </td>
 
                       <td>
-                        â‚¹
+                        ₹
                         {Number(
                           product.selling_price
                         ).toFixed(2)}
@@ -750,7 +750,7 @@ function InventoryManagement() {
                 </div>
 
                 <div>
-                  <label>Selling Price (â‚¹) *</label>
+                  <label>Selling Price (₹) *</label>
                   <input
                     type="number"
                     min="0.01"
@@ -764,7 +764,7 @@ function InventoryManagement() {
                 </div>
 
                 <div>
-                  <label>Purchase Price (â‚¹)</label>
+                  <label>Purchase Price (₹)</label>
                   <input
                     type="number"
                     min="0"
