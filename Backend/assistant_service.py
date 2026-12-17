@@ -1,4 +1,3 @@
-
 import os
 import json
 import logging
@@ -8,7 +7,7 @@ from datetime import datetime, timedelta
 
 from dotenv import load_dotenv
 from sqlalchemy.orm import Session
-from sqlalchemy import func, literal_column
+from sqlalchemy import func
 
 from langchain_groq import ChatGroq
 from langchain_core.messages import SystemMessage, HumanMessage
@@ -491,36 +490,58 @@ def get_business_data(db: Session):
     )
 
     # 12. SALES BY HOUR / TIME SLOT
+    # Group in Python to remain compatible with SQL Server and PostgreSQL.
 
-    hour_expression = func.datepart(
-        literal_column("hour"),
-        Sale.sale_date
-    )
-
-    hourly_rows = (
+    time_sales_rows = (
         db.query(
-            hour_expression.label("sales_hour"),
-            func.count(Sale.sale_id).label("transactions"),
-            func.coalesce(
-                func.sum(Sale.net_total), 0
-            ).label("revenue")
+            Sale.sale_date,
+            Sale.net_total
         )
         .filter(
             Sale.sale_date >= last_30_days,
             Sale.sale_date < tomorrow
         )
-        .group_by(hour_expression)
-        .order_by(
-            func.sum(Sale.net_total).desc()
-        )
         .all()
     )
 
+    hourly_summary = {}
+    weekday_summary = {}
+
+    for row in time_sales_rows:
+
+        if row.sale_date is None:
+            continue
+
+        hour = row.sale_date.hour
+        weekday = row.sale_date.strftime("%A")
+        revenue = float(row.net_total or 0)
+
+        if hour not in hourly_summary:
+            hourly_summary[hour] = {
+                "transactions": 0,
+                "revenue": 0
+            }
+
+        hourly_summary[hour]["transactions"] += 1
+        hourly_summary[hour]["revenue"] += revenue
+
+        if weekday not in weekday_summary:
+            weekday_summary[weekday] = {
+                "transactions": 0,
+                "revenue": 0
+            }
+
+        weekday_summary[weekday]["transactions"] += 1
+        weekday_summary[weekday]["revenue"] += revenue
+
     hourly_sales = []
 
-    for row in hourly_rows:
+    for hour, summary in sorted(
+        hourly_summary.items(),
+        key=lambda item: item[1]["revenue"],
+        reverse=True
+    ):
 
-        hour = int(row.sales_hour)
         next_hour = (hour + 1) % 24
 
         hourly_sales.append({
@@ -528,48 +549,24 @@ def get_business_data(db: Session):
             "time_slot": (
                 f"{hour:02d}:00 - {next_hour:02d}:00"
             ),
-            "transactions": int(row.transactions or 0),
-            "revenue": round(
-                float(row.revenue or 0), 2
-            )
+            "transactions": summary["transactions"],
+            "revenue": round(summary["revenue"], 2)
         })
 
     # 13. SALES BY DAY OF WEEK
 
-    weekday_expression = func.datename(
-        literal_column("weekday"),
-        Sale.sale_date
-    )
-
-    weekday_rows = (
-        db.query(
-            weekday_expression.label("weekday_name"),
-            func.count(Sale.sale_id).label("transactions"),
-            func.coalesce(
-                func.sum(Sale.net_total), 0
-            ).label("revenue")
-        )
-        .filter(
-            Sale.sale_date >= last_30_days,
-            Sale.sale_date < tomorrow
-        )
-        .group_by(weekday_expression)
-        .order_by(
-            func.sum(Sale.net_total).desc()
-        )
-        .all()
-    )
-
     weekday_sales = []
 
-    for row in weekday_rows:
+    for day, summary in sorted(
+        weekday_summary.items(),
+        key=lambda item: item[1]["revenue"],
+        reverse=True
+    ):
 
         weekday_sales.append({
-            "day": row.weekday_name,
-            "transactions": int(row.transactions or 0),
-            "revenue": round(
-                float(row.revenue or 0), 2
-            )
+            "day": day,
+            "transactions": summary["transactions"],
+            "revenue": round(summary["revenue"], 2)
         })
 
     # 14. FINAL BUSINESS DATA

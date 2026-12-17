@@ -1,12 +1,13 @@
 
 from database import Base, engine
 
-# Import all models so SQLAlchemy registers their tables.
+# Import every model so SQLAlchemy registers all tables.
 from models import (
     Category,
     Product,
     InventoryMovement,
-    SalesInvoice,
+    Customer,
+    Sale,
     SaleItem,
     PurchaseInvoice,
     PurchaseItem,
